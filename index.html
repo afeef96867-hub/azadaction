@@ -129,10 +129,9 @@
             </h1>
             <div class="mt-0.5 flex items-center gap-2 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
               <span id="nav-season">SEASON-5</span>
-              <span class="h-1 w-1 rounded-full bg-zinc-400 dark:bg-zinc-600"></span>
-              <span id="sync-status-badge" class="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                Live Sync
+              <span>•</span>
+              <span id="sync-status-badge" class="inline-flex items-center gap-1 font-bold text-amber-500">
+                <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>Connecting...
               </span>
             </div>
           </div>
@@ -883,16 +882,15 @@
 
     // =========================================================================
     // EXTERNAL HOSTING FIREBASE CONFIG (GitHub Pages / Netlify)
-    // Paste your free Firebase web app config below to enable real-time sync
-    // from Admin to all Spectators on your live hosted website.
+    // Connected to your live Firebase project (azadauction-6f151)
     // =========================================================================
     const CUSTOM_FIREBASE_CONFIG = {
-      apiKey: "",
-      authDomain: "",
-      projectId: "",
-      storageBucket: "",
-      messagingSenderId: "",
-      appId: ""
+      apiKey: "AIzaSyD7YPJsBKOak_gaOVFPVGUxdq0yadF_uN0",
+      authDomain: "azadauction-6f151.firebaseapp.com",
+      projectId: "azadauction-6f151",
+      storageBucket: "azadauction-6f151.firebasestorage.app",
+      messagingSenderId: "529811098068",
+      appId: "1:529811098068:web:a419f489cce4eab6f2ee41"
     };
 
     // ==================== STATE & DEFAULT CLUB DATA ====================
@@ -1053,6 +1051,7 @@
 
     let state = loadLocalState();
     let db = null;
+    let stateDocRef = null;
     let currentUser = null;
     let useCloudSync = false;
     let isViewOnly = true;
@@ -1160,26 +1159,29 @@
         console.warn('Local storage save failed:', err);
       }
 
-      if (useCloudSync && db && currentUser) {
+      if (useCloudSync && db && stateDocRef) {
         try {
-          const stateDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'league_state', 'azad_apl_s5_live_v2');
           await setDoc(stateDocRef, state);
         } catch (err) {
           console.error('Firestore save error:', err);
+          showToast('Cloud sync save failed — check Firestore rules.', 'rose');
         }
       }
     }
 
     async function initFirebase() {
       let config = null;
-      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+      let usingCustomProject = false;
+
+      if (CUSTOM_FIREBASE_CONFIG && CUSTOM_FIREBASE_CONFIG.apiKey && CUSTOM_FIREBASE_CONFIG.projectId) {
+        config = CUSTOM_FIREBASE_CONFIG;
+        usingCustomProject = true;
+      } else if (typeof __firebase_config !== 'undefined' && __firebase_config) {
         try {
           config = JSON.parse(__firebase_config);
         } catch (e) {
           console.warn('Invalid __firebase_config:', e);
         }
-      } else if (CUSTOM_FIREBASE_CONFIG && CUSTOM_FIREBASE_CONFIG.apiKey && CUSTOM_FIREBASE_CONFIG.projectId) {
-        config = CUSTOM_FIREBASE_CONFIG;
       }
 
       if (!config) {
@@ -1190,21 +1192,33 @@
 
       try {
         const app = initializeApp(config);
-        const auth = getAuth(app);
         db = getFirestore(app);
 
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          const cred = await signInWithCustomToken(auth, __initial_auth_token);
-          currentUser = cred.user;
+        if (usingCustomProject) {
+          // Use clean top-level collection for your own Firebase project (works directly in Test Mode)
+          stateDocRef = doc(db, 'azad_auction', 'season_5_state');
+          try {
+            const auth = getAuth(app);
+            const cred = await signInAnonymously(auth);
+            currentUser = cred.user;
+          } catch (_) {
+            // Anonymous Auth is optional when Firestore is in Test Mode
+          }
         } else {
-          const cred = await signInAnonymously(auth);
-          currentUser = cred.user;
+          const auth = getAuth(app);
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            const cred = await signInWithCustomToken(auth, __initial_auth_token);
+            currentUser = cred.user;
+          } else {
+            const cred = await signInAnonymously(auth);
+            currentUser = cred.user;
+          }
+          stateDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'league_state', 'azad_apl_s5_live_v2');
         }
 
         useCloudSync = true;
         setSyncBadge('LIVE SYNC', 'emerald');
 
-        const stateDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'league_state', 'azad_apl_s5_live_v2');
         onSnapshot(
           stateDocRef,
           (snap) => {
@@ -1212,6 +1226,9 @@
               const data = snap.data();
               if (data && data.league && data.teams && data.players) {
                 state = data;
+                try {
+                  localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
+                } catch (_) {}
                 renderAll();
               }
             } else {
@@ -1220,6 +1237,7 @@
           },
           (error) => {
             console.error('Firestore snapshot error:', error);
+            useCloudSync = false;
             setSyncBadge('LOCAL ONLY', 'amber');
           }
         );
