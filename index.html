@@ -980,24 +980,27 @@
     ];
 
     function getDefaultState() {
-      const players = RAW_PLAYERS.map(([lot, name, role]) => ({
-        id: `p_${lot}`,
-        lot,
-        name,
-        role,
-        basePrice: 200,
-        status: 'Available',
-        soldPrice: 0,
-        teamId: '',
-        age: 24,
-        bat: 'Right-Hand Bat',
-        bowl: role === 'All-Rounder' ? 'Right-Arm Medium' : '—',
-        matches: 0,
-        runs: 0,
-        wickets: 0,
-        bio: '',
-        photo: ''
-      }));
+  const players = RAW_PLAYERS.map(([lot, name, role], index) => {
+    const num = index + 1;
+    return {
+      id: `p_${num}`,
+      lot: num,
+      name,
+      role,
+      basePrice: 200,
+      status: 'Available',
+      soldPrice: 0,
+      teamId: '',
+      age: 24,
+      bat: 'Right-Hand Bat',
+      bowl: role === 'All-Rounder' ? 'Right-Arm Medium' : '—',
+      matches: 0,
+      runs: 0,
+      wickets: 0,
+      bio: '',
+      photo: ''
+    };
+  });
 
       return {
         league: {
